@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>abdullah4xx — web lab</title>
+<meta name="description" content="Web lab: one small web under wind, and the sheet mechanics, nothing else.">
+
+<script type="importmap">
+  {"imports":{
+    "three":"https://esm.sh/three@0.187.0",
+    "gsap":"https://esm.sh/gsap@3.15.1",
+    "gsap/ScrollTrigger":"https://esm.sh/gsap@3.15.1/ScrollTrigger",
+    "gsap/SplitText":"https://esm.sh/gsap@3.15.1/SplitText",
+    "lenis":"https://esm.sh/lenis@1.3.30"
+  }}
+  </script>
+  <script type="module">
+import e from"lenis";import t from"gsap";import{ScrollTrigger as n}from"gsap/ScrollTrigger";import{SplitText as r}from"gsap/SplitText";import*as i from"three";(function(){let e=document.createElement(`link`).relList;if(e&&e.supports&&e.supports(`modulepreload`))return;for(let e of document.querySelectorAll(`link[rel="modulepreload"]`))n(e);new MutationObserver(e=>{for(let t of e)if(t.type===`childList`)for(let e of t.addedNodes)e.tagName===`LINK`&&e.rel===`modulepreload`&&n(e)}).observe(document,{childList:!0,subtree:!0});function t(e){let t={};return e.integrity&&(t.integrity=e.integrity),e.referrerPolicy&&(t.referrerPolicy=e.referrerPolicy),t.credentials=e.crossOrigin===`use-credentials`?`include`:e.crossOrigin===`anonymous`?`omit`:`same-origin`,t}function n(e){if(e.ep)return;e.ep=!0;let n=t(e);fetch(e.href,n)}})();var a=`
+attribute float aT;
+attribute float aSide;
+attribute vec3 iA;
+attribute vec3 iB;
+attribute float iSag;
+attribute float iW0;
+attribute float iW1;
+attribute float iSeed;
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec2 uHub;
+uniform float uRadius;
+uniform vec2 uZRange;
+uniform vec2 uWindDir;
+uniform float uWindStr;
+uniform float uAmpPx;
+uniform float uInv;
+
+varying float vSide;
+varying float vInv;
+
+// a strand hangs like a chain: two controls dropped below the chord
+vec3 hang(vec3 a, vec3 b, float t, float sag){
+  vec3 c1 = mix(a, b, 0.33) - vec3(0.0, sag, 0.0);
+  vec3 c2 = mix(a, b, 0.67) - vec3(0.0, sag, 0.0);
+  float it = 1.0 - t;
+  return it*it*it*a + 3.0*it*it*t*c1 + 3.0*it*t*t*c2 + t*t*t*b;
+}
+
+// low frequency gusts, not a loop you can count
+float gust(float t){
+  return 0.58*sin(t*0.37 + 1.1) + 0.27*sin(t*0.79 + 3.7) + 0.15*sin(t*1.63 + 0.2);
+}
+
+void main(){
+  float t = aT;
+  vec3 p = hang(iA, iB, t, iSag);
+  vec3 pn = hang(iA, iB, min(t + 0.03, 1.0), iSag);
+  vec3 tan = normalize(pn - p + vec3(1e-5));
+
+  // the rim is anchored, the hub is free: movement lives near the middle
+  vec2 dv = p.xy - uHub;
+  float d = length(dv) / max(uRadius, 1.0);
+  float amp = pow(clamp(1.0 - d, 0.0, 1.0), 1.25);
+  float depth = clamp((p.z - uZRange.x) / max(uZRange.y - uZRange.x, 1.0), 0.0, 1.0);
+  amp *= mix(0.45, 1.0, depth);
+
+  // the gust front crosses the web, so the far side answers later
+  float along = dot(normalize(dv + vec2(1e-5)), uWindDir);
+  float tau = 0.20 * (0.5 + 0.5 * along);
+  float tt = uTime - tau;
+  float g0 = gust(tt);
+  float g1 = gust(tt - 0.09);
+  vec2 push = uWindDir * (g0 * 0.8 + g1 * 0.42) * uWindStr * uAmpPx * amp;
+  float fl = sin(tt * 2.3 + iSeed * 6.2831) + 0.6 * sin(tt * 3.7 + iSeed * 3.1);
+  push += vec2(-uWindDir.y, uWindDir.x) * fl * 1.1 * uWindStr * amp;
+  p.xy += push;
+
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  vec4 clip2 = projectionMatrix * modelViewMatrix * vec4(p + tan * 0.5, 1.0);
+  vec2 dd = clip2.xy / clip2.w - clip.xy / clip.w;
+  dd = normalize(dd + vec2(1e-6));
+  float w = mix(iW0, iW1, t);
+  clip.xy += vec2(-dd.y, dd.x) * aSide * w * 0.5 * 2.0 / uResolution * clip.w;
+
+  gl_Position = clip;
+  vSide = aSide;
+  vInv = uInv;
+}
+`,o=`
+precision mediump float;
+varying float vSide;
+varying float vInv;
+void main(){
+  float a = smoothstep(1.0, 0.3, abs(vSide));
+  vec3 col = mix(vec3(0.0), vec3(1.0), vInv);
+  gl_FragColor = vec4(col, a * 0.92);
+}
+`,s=`
+attribute float iSize;
+attribute float iSeed;
+uniform float uPx;
+uniform float uTime;
+uniform vec2 uHub;
+uniform float uRadius;
+uniform vec2 uZRange;
+uniform vec2 uWindDir;
+uniform float uWindStr;
+uniform float uAmpPx;
+uniform float uInv;
+varying float vInv;
+float gust(float t){
+  return 0.58*sin(t*0.37 + 1.1) + 0.27*sin(t*0.79 + 3.7) + 0.15*sin(t*1.63 + 0.2);
+}
+void main(){
+  vec3 p = position;
+  vec2 dv = p.xy - uHub;
+  float d = length(dv) / max(uRadius, 1.0);
+  float amp = pow(clamp(1.0 - d, 0.0, 1.0), 1.25);
+  float depth = clamp((p.z - uZRange.x) / max(uZRange.y - uZRange.x, 1.0), 0.0, 1.0);
+  amp *= mix(0.45, 1.0, depth);
+  float along = dot(normalize(dv + vec2(1e-5)), uWindDir);
+  float tt = uTime - 0.20 * (0.5 + 0.5 * along);
+  float g0 = gust(tt);
+  float g1 = gust(tt - 0.09);
+  p.xy += uWindDir * (g0 * 0.8 + g1 * 0.42) * uWindStr * uAmpPx * amp;
+  p.xy += vec2(-uWindDir.y, uWindDir.x) * (sin(tt * 2.3 + iSeed * 6.2831) + 0.6 * sin(tt * 3.7 + iSeed * 3.1)) * 1.1 * uWindStr * amp;
+  vInv = uInv;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = iSize * uPx;
+  gl_Position = projectionMatrix * mv;
+}
+`,c=`
+precision mediump float;
+varying float vInv;
+void main(){
+  vec2 uv = gl_PointCoord - 0.5;
+  float r = length(uv) * 2.0;
+  float a = smoothstep(1.0, 0.15, r) * 0.6;
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(mix(vec3(0.0), vec3(1.0), vInv), a);
+}
+`;function l(e){let t=[],n=[],r=[],a=[];for(let i=0;i<=e;i++)t.push(0,0,0,0,0,0),n.push(i/e,i/e),r.push(-1,1);for(let t=0;t<e;t++){let e=t*2;a.push(e,e+1,e+2,e+1,e+3,e+2)}let o=new i.BufferGeometry;return o.setAttribute(`position`,new i.Float32BufferAttribute(t,3)),o.setAttribute(`aT`,new i.Float32BufferAttribute(n,1)),o.setAttribute(`aSide`,new i.Float32BufferAttribute(r,1)),o.setIndex(a),o}var u=10,d=320;function f({canvas:e}){let t=new i.WebGLRenderer({canvas:e,antialias:!0,alpha:!0,powerPreference:`high-performance`,preserveDrawingBuffer:!0});t.setClearColor(0,0);let n=new i.Scene,r=new i.PerspectiveCamera(40,1,1,6e3),f=Math.min(window.devicePixelRatio||1,2);t.setPixelRatio(f);let p={uResolution:{value:new i.Vector2(1,1)},uTime:{value:0},uHub:{value:new i.Vector2(0,0)},uRadius:{value:300},uZRange:{value:new i.Vector2(-70,70)},uWindDir:{value:new i.Vector2(.94,.34)},uWindStr:{value:.55},uAmpPx:{value:14},uInv:{value:1},uPx:{value:f}},m=l(u),h=new i.InstancedBufferGeometry;h.index=m.index,h.setAttribute(`position`,m.attributes.position),h.setAttribute(`aT`,m.attributes.aT),h.setAttribute(`aSide`,m.attributes.aSide),h.instanceCount=0;let g={iA:new i.InstancedBufferAttribute(new Float32Array(d*3),3),iB:new i.InstancedBufferAttribute(new Float32Array(d*3),3),iSag:new i.InstancedBufferAttribute(new Float32Array(d),1),iW0:new i.InstancedBufferAttribute(new Float32Array(d),1),iW1:new i.InstancedBufferAttribute(new Float32Array(d),1),iSeed:new i.InstancedBufferAttribute(new Float32Array(d),1)};for(let e in g)h.setAttribute(e,g[e]);let _=new i.ShaderMaterial({vertexShader:a,fragmentShader:o,uniforms:p,transparent:!0,depthWrite:!1,depthTest:!1,side:i.DoubleSide}),v=new i.Mesh(h,_);v.frustumCulled=!1,n.add(v);let y=new i.BufferGeometry,b=new i.ShaderMaterial({vertexShader:s,fragmentShader:c,uniforms:p,transparent:!0,depthWrite:!1,depthTest:!1}),x=new i.Points(y,b);x.frustumCulled=!1,n.add(x);let S=1,C=1,w=0,T=20261210,E=1,D=0,O=14;function k(){return T=(T*1664525+0x3c6ef35f)%4294967296,T/4294967296}function A(){S=window.innerWidth,C=window.innerHeight,t.setSize(S,C,!1),p.uResolution.value.set(S,C),r.aspect=S/C,r.fov=40;let e=C/2/Math.tan(r.fov*Math.PI/360);r.position.set(0,0,e),r.lookAt(0,0,0),r.updateProjectionMatrix()}function j(){T=20261210,w=0;let e=S<700,t=e?Math.min(S*.34,C*.24):Math.min(S*.26,C*.38),n=new i.Vector2(e?S*.2:S*.26,C*(e?.13:0));D=C/2-n.y,O=e?9:14,p.uHub.value.copy(n),p.uRadius.value=t,p.uAmpPx.value=O;let r=()=>-70+k()*140,a=(e,r)=>{let i=Math.max(0,-Math.sin(Math.atan2(e.y-n.y,e.x-n.x)+Math.PI/2));return e.y-=r/t*(r/t)*t*.05*(.4+i),e},o=(e,t,n,r,i)=>{if(w>=d)return;let a=w++;g.iA.array[a*3]=e.x,g.iA.array[a*3+1]=e.y,g.iA.array[a*3+2]=e.z,g.iB.array[a*3]=t.x,g.iB.array[a*3+1]=t.y,g.iB.array[a*3+2]=t.z,g.iSag.array[a]=n,g.iW0.array[a]=r,g.iW1.array[a]=i,g.iSeed.array[a]=k()},s=e?11:14,c=e?7:9,l=[],u=[];for(let e=0;e<s;e++){let o=e/s*Math.PI*2+(k()-.5)*.26,c=t*(.86+k()*.26);l.push(o),u.push(a(new i.Vector3(n.x+Math.cos(o)*c,n.y+Math.sin(o)*c,r()),c))}for(let e=0;e<s;e+=2){let r=u[e],a=t*(1.35+k()*.5),s=l[e]+(k()-.5)*.12;o(r,new i.Vector3(n.x+Math.cos(s)*a,n.y+Math.sin(s)*a,r.z-20+k()*40),2+k()*4,1.6,1)}for(let e=0;e<s;e++){let t=u[e],a=3+k()*7+(t.y<n.y?4:0);o(new i.Vector3(n.x,n.y,(t.z+r())*.5),t,a,2+k()*.5,1.35+k()*.3)}let f=[],m=[],_=[];for(let e=1;e<=c;e++){let u=t*(.1+.9*(e/c)**.92)*(.97+k()*.06),d=[];for(let e=0;e<s;e++){let t=l[e]+(k()-.5)*.05,o=u*(.96+k()*.08);d.push(a(new i.Vector3(n.x+Math.cos(t)*o,n.y+Math.sin(t)*o,r()*.6),o))}for(let e=0;e<s;e++){let t=d[e],n=d[(e+1)%s],r=k();if(r<.06)continue;let i=Math.hypot(t.x-n.x,t.y-n.y),a=r>.94;o(t,n,i*(a?.34+k()*.2:.1+k()*.1),1.25+k()*.35,a?.7:.95+k()*.25),!a&&k()>.55&&(f.push(t.x+(n.x-t.x)*k(),t.y+(n.y-t.y)*k(),t.z),m.push(1.4+k()*1.6),_.push(k()))}}for(let e=0;e<4;e++){let e=Math.floor(k()*s),c=t*(.35+k()*.5),u=l[e]+(k()-.5)*.2,d=a(new i.Vector3(n.x+Math.cos(u)*c,n.y+Math.sin(u)*c,r()*.6),c),f=new i.Vector3(d.x+(k()-.5)*10,d.y-t*(.1+k()*.14),d.z+(k()-.5)*20);o(d,f,Math.hypot(d.x-f.x,d.y-f.y)*.25,1.1,.15)}y.setAttribute(`position`,new i.Float32BufferAttribute(f,3)),y.setAttribute(`iSize`,new i.Float32BufferAttribute(m,1)),y.setAttribute(`iSeed`,new i.Float32BufferAttribute(_,1)),h.instanceCount=w;for(let e in g)g[e].needsUpdate=!0}let M=null;performance.now();function N(e){p.uTime.value=e/1e3,p.uInv.value+=(E-p.uInv.value)*.14,t.render(n,r)}function P(){A(),j(),M&&cancelAnimationFrame(M);let e=t=>{N(t),M=requestAnimationFrame(e)};M=requestAnimationFrame(e)}function F(e){N(e)}return{start:P,stop(){M&&cancelAnimationFrame(M),M=null},renderOnce:F,rebuild(){A(),j()},setWind(e,t,n){p.uWindStr.value=e;let r=Math.hypot(t,n)||1;p.uWindDir.value.set(t/r,n/r)},setInverse(e){E=e},get threadCount(){return w},get hubScreenY(){return D},get wind(){return p.uWindStr.value}}}t.registerPlugin(n,r);var p=Array.from(document.querySelectorAll(`.sheet`)),m=document.getElementById(`stage`),h=document.getElementById(`hud`),g=document.getElementById(`nav`),_=document.getElementById(`loader`),v=document.getElementById(`loaderNum`),y=document.getElementById(`loaderBar`),b=document.getElementById(`cursor`),x=document.getElementById(`pin`),S=window.matchMedia(`(prefers-reduced-motion: reduce)`).matches,C=f({canvas:m}),w=new e({duration:1.15,smoothWheel:!S,wheelMultiplier:1,touchMultiplier:1.6});w.on(`scroll`,n.update),t.ticker.add(e=>w.raf(e*1e3)),t.ticker.lagSmoothing(0);var T=0,E=null,D=null;function O(e,t){let n=D==null?1/60:Math.min(.1,Math.max(1/240,(t-D)/1e3)),r=E==null?0:(e-E)/n;E=e,D=t;let i=Math.min(1,Math.abs(r)/1500);T+=i*Math.min(.5,n*12),T*=Math.exp(-n/.55),T=Math.min(1.6,T);let a=.34+Math.max(-.45,Math.min(.45,r/2600)),o=.94-Math.min(.18,Math.abs(r)/9e3);return C.setWind(.55+T,o,a),T}function k(e){let t=e+C.hubScreenY,n=!0;for(let e of p)e.offsetTop<=t&&(n=e.classList.contains(`sheet--ink`));return+!!n}t.ticker.add(()=>{O(window.scrollY,performance.now()),C.setInverse(k(window.scrollY))});var A=[];function j(){document.querySelectorAll(`[data-split]`).forEach(e=>{let n=new r(e,{type:`chars,lines`,linesClass:`line`});A.push(n);let i=n.chars;t.set(i,{yPercent:70,opacity:0,scaleY:.55,scaleX:1.15}),t.to(i,{yPercent:0,opacity:1,scaleY:1,scaleX:1,rotate:()=>t.utils.random(-7,7),duration:1,ease:`elastic.out(1,0.62)`,stagger:.02,scrollTrigger:{trigger:e,start:`top 88%`}}),t.from(n.lines,{y:26,duration:.9,ease:`power3.out`,stagger:.07,scrollTrigger:{trigger:e,start:`top 88%`}})})}n.create({trigger:x,start:`top top`,end:()=>`+=`+window.innerHeight*2,pin:!S,anticipatePin:1,onUpdate(e){x.style.setProperty(`--p`,e.progress.toFixed(3))}}),n.create({start:`top -80`,end:99999,onUpdate(e){g.classList.toggle(`is-hidden`,e.direction===1&&e.scroll()>120)}});var M=0,N=0,P=0,F=0;window.addEventListener(`pointermove`,e=>{P=e.clientX,F=e.clientY,b.classList.add(`is-on`)},{passive:!0});function I(){M+=(P-M)*.35,N+=(F-N)*.35,b.style.transform=`translate3d(${M}px,${N}px,0)`,requestAnimationFrame(I)}I();var L=e=>String(e).padStart(2,`0`);function R(){h.textContent=`${L(Math.min(p.length-1,Math.max(0,Math.round(window.scrollY/(window.innerHeight*.92))))+1)}/${L(p.length)} · strands ${C.threadCount} · wind ${C.wind.toFixed(2)}`,requestAnimationFrame(R)}window.__lab={lenis:w,web:C,ready:!1,renderAt(e,t){C.stop(),w.scrollTo(e,{immediate:!0}),n.update(),O(e,t),C.setInverse(k(e));for(let e=0;e<24;e++)C.renderOnce(t-(24-e)*16.667);C.renderOnce(t)}};function z(e){let t=performance.now(),n=S?60:620;function r(i){let a=Math.min(1,(i-t)/n),o=1-(1-a)**3;v.textContent=String(Math.round(o*100)),y.style.width=o*100+`%`,a<1?requestAnimationFrame(r):(_.classList.add(`is-done`),setTimeout(()=>{_.style.display=`none`},520),e())}requestAnimationFrame(r)}C.start(),j(),R(),n.refresh(),z(()=>{window.__lab.ready=!0,n.refresh()});var B=null;window.addEventListener(`resize`,()=>{clearTimeout(B),B=setTimeout(()=>{A.forEach(e=>e.revert()),A.length=0,C.rebuild(),j(),n.refresh()},220)});
+</script>
+  <style>
+:root{--ink:#0a0a0b;--ink-2:#121214;--paper:#ededed;--paper-2:#f7f7f7;--fg-on-ink:#ededed;--fg-on-paper:#0a0a0b;--muted-on-ink:#8a8a8f;--muted-on-paper:#5a5a60;--thread-on-ink:#fff;--thread-on-paper:#000;--line-on-ink:#ededed24;--line-on-paper:#0a0a0b24;--margin:clamp(20px,4.4vw,72px);--gutter:clamp(12px,1.6vw,24px);--r-sheet:clamp(28px,3.2vw,44px);--font-mono:ui-monospace,"IBM Plex Mono",SFMono-Regular,Menlo,monospace;--font-head:ui-sans-serif,-apple-system,"Helvetica Neue",Arial,sans-serif;--ease-glide:cubic-bezier(.16,1,.3,1);--ease-plop:cubic-bezier(.34,1.56,.64,1);--ease-soft:cubic-bezier(.4,0,.2,1);--z-stage:20;--z-nav:40;--z-grain:60;--z-cursor:90;--z-loader:100}*,:before,:after{box-sizing:border-box}html{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%;scrollbar-width:none}html::-webkit-scrollbar{display:none}html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!important}body{background:var(--ink);color:var(--fg-on-ink);font-family:var(--font-mono);-webkit-font-smoothing:antialiased;margin:0}.mono{font-family:var(--font-mono);letter-spacing:.06em;text-transform:uppercase;font-size:clamp(11px,.85vw,13px);font-weight:500}#stage{width:100%;height:100%;z-index:var(--z-stage);pointer-events:none;display:block;position:fixed;inset:0}#main{position:relative}.sheet{border-radius:var(--r-sheet) var(--r-sheet) 0 0;margin-top:calc(-1 * var(--r-sheet));min-height:92svh;padding:clamp(24px,4vw,56px) var(--margin);isolation:isolate;align-items:flex-end;display:flex;position:relative}.sheet:first-child{border-radius:0;margin-top:0}.sheet--ink{background:var(--ink);color:var(--fg-on-ink);box-shadow:inset 0 1px 0 var(--line-on-ink)}.sheet--paper{background:var(--paper);color:var(--fg-on-paper);box-shadow:inset 0 1px 0 var(--line-on-paper)}.sheet__body{flex-direction:column;gap:16px;width:100%;max-width:min(100%,960px);display:flex}.sheet__n{opacity:.55;letter-spacing:.16em}.sheet__head{font-family:var(--font-head);letter-spacing:-.035em;max-width:14ch;margin:0;font-size:clamp(42px,8.4vw,132px);font-weight:600;line-height:.94}.sheet__sub{opacity:.6;letter-spacing:.04em;margin:0}.line{padding-bottom:.08em;display:block;overflow:hidden}.sheet--pin{align-items:center;min-height:100svh}.pin__line{opacity:.25;background:currentColor;width:100%;height:1px;margin:8px 0;position:relative}.pin__line i{transform-origin:0;transform:scaleX(var(--p,0));background:currentColor;position:absolute;inset:0}.nav{z-index:var(--z-nav);width:min(1434px,calc(100% - 2 * var(--margin)));background:var(--ink);height:64px;color:var(--fg-on-ink);box-shadow:inset 0 0 0 2px var(--fg-on-ink),0 10px 24px -16px #0000008c;transition:translate .6s var(--ease-glide);border-radius:999px;grid-template-columns:1fr auto;align-items:center;gap:16px;padding:0 22px;display:grid;position:fixed;top:14px;left:50%;translate:-50%}.nav.is-hidden{translate:-50% -120px}.nav__logo{letter-spacing:-.01em;font-size:15px}.nav__tag{opacity:.55}.loader{z-index:var(--z-loader);background:var(--ink);color:var(--fg-on-ink);transition:opacity .5s var(--ease-soft),visibility .5s;place-content:center;justify-items:center;gap:18px;display:grid;position:fixed;inset:0}.loader.is-done{opacity:0;visibility:hidden}.loader__num{letter-spacing:-.02em;font-variant-numeric:tabular-nums;font-size:clamp(40px,6vw,72px)}.loader__bar{background:#ededed33;width:clamp(120px,22vw,220px);height:1px;display:block}.loader__bar i{background:var(--fg-on-ink);width:0;height:100%;display:block}.loader__tag{opacity:.5}.cursor{z-index:var(--z-cursor);pointer-events:none;opacity:0;mix-blend-mode:difference;transition:opacity .25s;position:fixed;top:0;left:0}.cursor.is-on{opacity:1}.cursor__dot{background:#fff;border-radius:50%;width:4px;height:4px;position:absolute;translate:-50% -50%}.cursor__ring{width:26px;height:26px;transition:width .3s var(--ease-plop),height .3s var(--ease-plop);border-radius:50%;position:absolute;translate:-50% -50%;box-shadow:inset 0 0 0 1px #fff}.cursor.is-cut .cursor__ring{width:40px;height:40px}.hud{left:var(--margin);z-index:var(--z-nav);opacity:.6;font-variant-numeric:tabular-nums;position:fixed;bottom:14px}.grain{z-index:var(--z-grain);pointer-events:none;opacity:.5;mix-blend-mode:multiply;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.32'/></svg>");background-size:420px 420px;position:fixed;inset:0}@media (prefers-reduced-motion:reduce){*,:before,:after{transition-duration:1ms!important;animation-duration:1ms!important}}
+
+</style>
+</head>
+<body>
+  <div class="loader" id="loader" aria-hidden="true">
+    <span class="loader__num mono" id="loaderNum">0</span>
+    <span class="loader__bar"><i id="loaderBar"></i></span>
+    <span class="loader__tag mono">spinning the web</span>
+  </div>
+
+  <canvas id="stage" aria-hidden="true"></canvas>
+
+  <header class="nav" id="nav">
+    <span class="nav__logo">abdullah4xx</span>
+    <span class="nav__tag mono">web lab</span>
+  </header>
+
+  <div class="cursor" id="cursor" aria-hidden="true"><i class="cursor__dot"></i><i class="cursor__ring"></i></div>
+
+  <main id="main">
+    <section class="sheet sheet--ink" data-sheet="0">
+      <div class="sheet__body">
+        <span class="sheet__n mono">01</span>
+        <h1 class="sheet__head" data-split>abdullah4xx</h1>
+        <p class="sheet__sub mono">portfolio, under construction</p>
+      </div>
+    </section>
+
+    <section class="sheet sheet--paper" data-sheet="1">
+      <div class="sheet__body">
+        <span class="sheet__n mono">02</span>
+        <h2 class="sheet__head" data-split>the web</h2>
+        <p class="sheet__sub mono">silk, wind, and nothing else</p>
+      </div>
+    </section>
+
+    <section class="sheet sheet--ink sheet--pin" id="pin" data-sheet="2">
+      <div class="sheet__body">
+        <span class="sheet__n mono">03</span>
+        <h2 class="sheet__head" data-split>everything hangs off it</h2>
+        <div class="pin__line"><i></i></div>
+        <p class="sheet__sub mono">pinned, the way the reference pins its how-it-works</p>
+      </div>
+    </section>
+
+    <section class="sheet sheet--paper" data-sheet="3">
+      <div class="sheet__body"><span class="sheet__n mono">04</span><h2 class="sheet__head" data-split>projects</h2></div>
+    </section>
+    <section class="sheet sheet--ink" data-sheet="4">
+      <div class="sheet__body"><span class="sheet__n mono">05</span><h2 class="sheet__head" data-split>stack</h2></div>
+    </section>
+    <section class="sheet sheet--paper" data-sheet="5">
+      <div class="sheet__body"><span class="sheet__n mono">06</span><h2 class="sheet__head" data-split>desktop</h2></div>
+    </section>
+    <section class="sheet sheet--ink" data-sheet="6">
+      <div class="sheet__body"><span class="sheet__n mono">07</span><h2 class="sheet__head" data-split>contact</h2></div>
+    </section>
+    <section class="sheet sheet--paper" data-sheet="7">
+      <div class="sheet__body"><span class="sheet__n mono">08</span><h2 class="sheet__head" data-split>end</h2></div>
+    </section>
+  </main>
+
+  <p class="hud mono" id="hud" aria-hidden="true"></p>
+  <div class="grain" aria-hidden="true"></div>
+</body>
+</html>
